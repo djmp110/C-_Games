@@ -5,10 +5,11 @@
 #include <string>
 using namespace std;
 Statistics stats;
+
 string enter_player_one()
 {
     string player;
-    cout << "Enter the player 1 name\n";
+    cout << "Enter the player 1 Name\n";
     cin >> player;
     return player;
 }
@@ -16,22 +17,39 @@ string enter_player_one()
 string enter_player_two()
 {
     string player;
-    cout << "Enter the player 2 name\n";
+    cout << "Enter the pLayer 2 Name\n";
     cin >> player;
     return player;
 }
 
 string choose_first_player(string x, string y)
 {
-    cout << "Choose whose to play first\n";
-    cout << "1. " << x << endl;
-    cout << "2. " << y << endl;
-    int user_choice;
-    cin >> user_choice;
-    if (user_choice < 1 || user_choice > 2)
+    int user_choice = 0;
+
+    // keep asking until the user typeS 1 or 2
+    while (user_choice != 1 && user_choice != 2)
     {
-        cout << "Invalid choise! Enter 1 or 2\n";
+        cout << "Choose whose to play first\n";
+        cout << "1. " << x << endl;
+        cout << "2. " << y << endl;
+
+        cin >> user_choice;
+
+        // if the user typed a letter or something that is not a number
+        if (cin.fail())
+        {
+            cin.clear();                 
+            cin.ignore(1000, '\n');     
+            cout << "That is not a number! Try again.\n";
+            user_choice = 0;       
+        }
+        // if the number is not 1 or 2
+        else if (user_choice != 1 && user_choice != 2)
+        {
+            cout << "Invalid choice! Enter 1 or 2\n";
+        }
     }
+
     if (user_choice == 1)
     {
         return x;
