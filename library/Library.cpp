@@ -1,45 +1,221 @@
 #include "Library.h"
 #include <iostream>
 #include <algorithm>
-#include <cctype>   // for tolower
+#include <cctype>
+#include <fstream>
+
+// static member definitions. these are the files on disk.
+const std::string Library::BOOKS_FILE        = "books.txt";
+const std::string Library::PATRONS_FILE      = "patrons.txt";
+const std::string Library::TRANSACTIONS_FILE = "transactions.txt";
 
 Library::Library() {
     // nothing, empty vectors to start
 }
 
-// put some books in library so app is not empty when user login first time.
-// this vector live here in Library, not in main, that way main stay clean.
+// ---------- helpers ----------
+
+// escape '|' and '\' so a title/author containing them won't break the file.
+// '|'  -> '\p'   (p for pipe)
+// '\'  -> '\\'
+std::string Library::escapeField(const std::string& s) {
+    std::string out;
+    for (char c : s) {
+        if (c == '\\') out += "\\\\";
+        else if (c == '|') out += "\\p";
+        else out += c;
+    }
+    return out;
+}
+
+// split a line on '|', undoing the escapes above.
+std::vector<std::string> Library::splitLine(const std::string& line) {
+    std::vector<std::string> fields;
+    std::string current;
+    for (size_t i = 0; i < line.size(); ++i) {
+        char c = line[i];
+        if (c == '\\' && i + 1 < line.size()) {
+            char next = line[i + 1];
+            if (next == '\\')      { current += '\\'; ++i; }
+            else if (next == 'p')  { current += '|';  ++i; }
+            else                   { current += c; }
+        }
+        else if (c == '|') {
+            fields.push_back(current);
+            current.clear();
+        }
+        else {
+            current += c;
+        }
+    }
+    fields.push_back(current);   // last piece
+    return fields;
+}
+
+// ---------- load ----------
+
+void Library::loadFromFiles() {
+
+    // clear so calling twice doesn't duplicate
+    books.clear();
+    patrons.clear();
+    transactions.clear();
+
+    // ---- books ----
+    {
+        std::ifstream in(BOOKS_FILE);
+        if (in.is_open()) {
+            std::string line;
+            while (std::getline(in, line)) {
+                if (line.empty()) continue;
+                std::vector<std::string> f = splitLine(line);
+                if (f.size() != 6) continue;         // bad line, skip
+
+                std::string isbn   = f[0];
+                std::string title  = f[1];
+                std::string author = f[2];
+                std::string date   = f[3];
+                std::string genre  = f[4];
+                bool checkedOut    = (f[5] == "1");
+
+                Book b(isbn, title, author, date, genre, checkedOut);
+                books.push_back(b);
+            }
+            std::cout << "Loaded " << books.size() << " books from " << BOOKS_FILE << std::endl;
+        }
+    }
+
+    // ---- patrons ----
+    {
+        std::ifstream in(PATRONS_FILE);
+        if (in.is_open()) {
+            std::string line;
+            while (std::getline(in, line)) {
+                if (line.empty()) continue;
+                std::vector<std::string> f = splitLine(line);
+                if (f.size() != 3) continue;
+
+                std::string username = f[0];
+                std::string card     = f[1];
+                int fees             = std::stoi(f[2]);
+
+                Patron p(username, card, fees);
+                patrons.push_back(p);
+            }
+            std::cout << "Loaded " << patrons.size() << " patrons from " << PATRONS_FILE << std::endl;
+        }
+    }
+
+    // ---- transactions ----
+    // we store only isbn + card + activity + date.
+    // on load, look up the Book and Patron by isbn/card.
+    {
+        std::ifstream in(TRANSACTIONS_FILE);
+        if (in.is_open()) {
+            std::string line;
+            while (std::getline(in, line)) {
+                if (line.empty()) continue;
+                std::vector<std::string> f = splitLine(line);
+                if (f.size() != 4) continue;
+
+                std::string isbn     = f[0];
+                std::string card     = f[1];
+                std::string activity = f[2];
+                std::string date     = f[3];
+
+                auto b = std::find_if(books.begin(), books.end(),
+                    [&isbn](const Book& x) { return x.get_ISBN() == isbn; });
+                if (b == books.end()) continue;   // book gone, skip
+
+                auto p = std::find_if(patrons.begin(), patrons.end(),
+                    [&card](const Patron& x) { return x.getCardNumber() == card; });
+                if (p == patrons.end()) continue; // patron gone, skip
+
+                Transaction t(*b, *p, activity, date);
+                transactions.push_back(t);
+            }
+            std::cout << "Loaded " << transactions.size() << " transactions from " << TRANSACTIONS_FILE << std::endl;
+        }
+    }
+}
+
+// ---------- save ----------
+
+void Library::saveToFiles() const {
+
+    // ---- books ----
+    {
+        std::ofstream out(BOOKS_FILE);
+        for (const Book& b : books) {
+            out << escapeField(b.get_ISBN())           << '|'
+                << escapeField(b.get_Title())          << '|'
+                << escapeField(b.get_Author())         << '|'
+                << escapeField(b.get_Copyright_Date()) << '|'
+                << escapeField(b.get_Genre())          << '|'
+                << (b.get_Checked_out() ? "1" : "0")   << '\n';
+        }
+    }
+
+    // ---- patrons ----
+    {
+        std::ofstream out(PATRONS_FILE);
+        for (const Patron& p : patrons) {
+            out << escapeField(p.getUsername())   << '|'
+                << escapeField(p.getCardNumber()) << '|'
+                << p.getOwedFees()                << '\n';
+        }
+    }
+
+    // ---- transactions ----
+    {
+        std::ofstream out(TRANSACTIONS_FILE);
+        for (const Transaction& t : transactions) {
+            out << escapeField(t.get_Book().get_ISBN())        << '|'
+                << escapeField(t.get_Patron().getCardNumber()) << '|'
+                << escapeField(t.getActivity())                << '|'
+                << escapeField(t.getDate())                    << '\n';
+        }
+    }
+}
+
+// true if we already have books loaded — used by main to decide
+// whether to fall back to loadSampleBooks()
+bool Library::hasBooks() const {
+    return !books.empty();
+}
+
+// ---------- sample books (fallback if files are missing) ----------
+
 void Library::loadSampleBooks() {
 
-    // isbn, title, author, copyright, genre, checked_out
+    // isbn, title, author, copyright date (dd/mm/yyyy), genre, checked_out
     std::vector<Book> starterBooks = {
-
-        Book("9780131103627", "TheCProgrammingLanguage", "KernighanRitchie", 1988, "nonfiction", false),
-        Book("9780201633610", "DesignPatterns",         "GammaHelm",        1994, "nonfiction", false),
-        Book("9780062316097", "Sapiens",                "Harari",           2011, "nonfiction", false),
-        Book("9780140449136", "Meditations",            "Aurelius",         180,  "biography",  false),
-        Book("9780743273565", "TheGreatGatsby",         "Fitzgerald",       1925, "fiction",    false),
-        Book("9780061120084", "ToKillAMockingbird",     "Lee",              1960, "fiction",    false),
-        Book("9780547928227", "TheHobbit",              "Tolkien",          1937, "fiction",    false),
-        Book("9780747532743", "HarryPotter1",           "Rowling",          1997, "children",   false),
-        Book("9780439708180", "HarryPotterStone",       "Rowling",          1998, "children",   false),
-        Book("9780439064873", "HarryPotterChamber",     "Rowling",          1998, "children",   false),
-        Book("9780316769488", "TheCatcherInTheRye",     "Salinger",         1951, "fiction",    false),
-        Book("9781501139154", "LeonardoDaVinci",        "Isaacson",         2017, "biography",  false),
-        Book("9780062641540", "TheScientist",           "Isaacson",         2021, "biography",  false),
-        Book("9781234567890", "TimeMagazine2024",       "TimeInc",          2024, "periodical", false),
-        Book("9781234567891", "NationalGeographic",     "NatGeo",           2023, "periodical", false),
-        Book("9780553380163", "ABriefHistoryOfTime",    "Hawking",          1988, "nonfiction", false)
+        Book("9780131103627", "TheCProgrammingLanguage", "KernighanRitchie", "01/01/1988", "nonfiction", false),
+        Book("9780201633610", "DesignPatterns",         "GammaHelm",        "01/01/1994", "nonfiction", false),
+        Book("9780062316097", "Sapiens",                "Harari",           "01/01/2011", "nonfiction", false),
+        Book("9780140449136", "Meditations",            "Aurelius",         "01/01/180",  "biography",  false),
+        Book("9780743273565", "TheGreatGatsby",         "Fitzgerald",       "01/01/1925", "fiction",    false),
+        Book("9780061120084", "ToKillAMockingbird",     "Lee",              "01/01/1960", "fiction",    false),
+        Book("9780547928227", "TheHobbit",              "Tolkien",          "01/01/1937", "fiction",    false),
+        Book("9780747532743", "HarryPotter1",           "Rowling",          "01/01/1997", "children",   false),
+        Book("9780439708180", "HarryPotterStone",       "Rowling",          "01/01/1998", "children",   false),
+        Book("9780439064873", "HarryPotterChamber",     "Rowling",          "01/01/1998", "children",   false),
+        Book("9780316769488", "TheCatcherInTheRye",     "Salinger",         "01/01/1951", "fiction",    false),
+        Book("9781501139154", "LeonardoDaVinci",        "Isaacson",         "01/01/2017", "biography",  false),
+        Book("9780062641540", "TheScientist",           "Isaacson",         "01/01/2021", "biography",  false),
+        Book("9781234567890", "TimeMagazine2024",       "TimeInc",          "01/01/2024", "periodical", false),
+        Book("9781234567891", "NationalGeographic",     "NatGeo",           "01/01/2023", "periodical", false),
+        Book("9780553380163", "ABriefHistoryOfTime",    "Hawking",          "01/01/1988", "nonfiction", false)
     };
 
-    // go through each one and push, still use addBook so dup check still runs
     for (const Book& b : starterBooks) {
         addBook(b);
     }
-    std::cout << "\nSample books loaded: " << starterBooks.size() << std::endl;
+    std::cout << "Sample books loaded: " << starterBooks.size() << std::endl;
 }
 
-// add book, but check not already there first
+// ---------- add ----------
+
 void Library::addBook(const Book& book) {
     for (const Book& b : books) {
         if (b == book) {
@@ -50,7 +226,6 @@ void Library::addBook(const Book& book) {
     books.push_back(book);
 }
 
-// add patron, but no double card number
 void Library::addPatron(const Patron& patron) {
     for (const Patron& p : patrons) {
         if (p.getCardNumber() == patron.getCardNumber()) {
@@ -62,9 +237,10 @@ void Library::addPatron(const Patron& patron) {
     std::cout << "Patron registered successfully!" << std::endl;
 }
 
+// ---------- checkout / return ----------
+
 void Library::checkOutBook(std::string ISBN, std::string cardNumber, std::string date) {
 
-    // find the book
     auto it = std::find_if(books.begin(), books.end(),
         [&ISBN](const Book& b) { return b.get_ISBN() == ISBN; });
 
@@ -73,7 +249,6 @@ void Library::checkOutBook(std::string ISBN, std::string cardNumber, std::string
         return;
     }
 
-    // find the patron
     auto patron = std::find_if(patrons.begin(), patrons.end(),
         [&cardNumber](const Patron& p) { return p.getCardNumber() == cardNumber; });
 
@@ -145,6 +320,8 @@ void Library::returnBook(std::string ISBN, std::string cardNumber, std::string d
     std::cout << "Book returned successfully!" << std::endl;
 }
 
+// ---------- queries ----------
+
 std::vector<std::string> Library::getPatronsWithFees() const {
     std::vector<std::string> names;
     for (const Patron& patron : patrons) {
@@ -210,7 +387,6 @@ void Library::displayBooksByGenre(const std::string& genre) const {
 
 void Library::searchBook(const std::string& keyword) const {
 
-    // lowercase keyword once, so compare lower to lower
     std::string key = keyword;
     std::transform(key.begin(), key.end(), key.begin(), ::tolower);
 

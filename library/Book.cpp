@@ -5,14 +5,14 @@ Book::Book() {
     ISBN = "";
     Title = "";
     Author = "";
-    Copyright_Date = 0;
+    Copyright_Date = "";
     Genre = "";
     Checked_out = false;
 }
 
 // normal ctor, put all the info in
 Book::Book(std::string isbn, std::string title, std::string author,
-           int copyright_date, std::string genre, bool checked_out) {
+           std::string copyright_date, std::string genre, bool checked_out) {
     ISBN = isbn;
     Title = title;
     Author = author;
@@ -25,11 +25,11 @@ Book::Book(std::string isbn, std::string title, std::string author,
 std::string Book::get_ISBN() const { return ISBN; }
 std::string Book::get_Title() const { return Title; }
 std::string Book::get_Author() const { return Author; }
-int Book::get_Copyright_Date() const { return Copyright_Date; }
+std::string Book::get_Copyright_Date() const { return Copyright_Date; }
 std::string Book::get_Genre() const { return Genre; }
 bool Book::get_Checked_out() const { return Checked_out; }
 
-// only check out if not out already
+// check out only if not out already
 void Book::check_out_book() {
     if (Checked_out == false) {
         Checked_out = true;
@@ -39,7 +39,7 @@ void Book::check_out_book() {
     }
 }
 
-// only check in if it was out
+// check in only if it was out
 void Book::check_in_book() {
     if (Checked_out == true) {
         Checked_out = false;
@@ -49,7 +49,7 @@ void Book::check_in_book() {
     }
 }
 
-// ISBN is unique, so compare that
+// ISBN is unique, compare that
 bool Book::operator==(const Book& other) const {
     return ISBN == other.ISBN;
 }
