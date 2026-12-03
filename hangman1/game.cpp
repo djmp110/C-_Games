@@ -50,7 +50,10 @@ int Game::hint_choice() {
 
 void Game::return_to_mode() {
     game_mode = difficulty_option();
-    if (game_mode == 4) return;
+    if (game_mode == 4){
+        Game();
+        return;
+    };
     same_mode();
 }
 
