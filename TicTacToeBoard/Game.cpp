@@ -123,7 +123,7 @@ int Board::game()
             std::cout << "Player " << winner << " wins!\n";
             stats.add_statistics(player_one, player_two, winner);
         }
-        std::cout << "Play again? (y/n): ";
+        std::cout << "Want to Play again?\n(Choose Y/y to keep playing or Enter character To return to Main Menu): ";
         std::string answer;
         std::cin >> answer;
         if (answer == "y" || answer == "Y")

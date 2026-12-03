@@ -5,6 +5,7 @@
 #include "landing.h"
 #include "statistics.h"
 #include "utils.h"
+#include <iomanip>
 
 using namespace std;
 
@@ -33,7 +34,6 @@ void Statistics::add_statistics(string player1, string player2, string winner)
 
 void Statistics::read_statistics()
 {
-
     const string filename = "statistics.txt";
 
     ifstream inputFile(filename);
@@ -46,12 +46,41 @@ void Statistics::read_statistics()
 
     string line;
 
-    cout << "\n======= GAME STATISTICS =======" << endl;
+    cout << "\n=========================================================" << endl;
+    cout << "                  GAME STATISTICS" << endl;
+    cout << "=========================================================" << endl;
+    cout << left << setw(20) << "Player 1"
+         << left << setw(20) << "Player 2"
+         << left << setw(20) << "Winner" << endl;
+    cout << "---------------------------------------------------------" << endl;
 
     while (getline(inputFile, line))
     {
-        cout << line << endl;
+        // split line on '|' into three parts
+        string p1, p2, winner;
+
+        // find the first '|'
+        int first = line.find('|');
+        // find the second '|'
+        int second = line.find('|', first + 1);
+
+        // if no '|' found, skip this line (bad line in file)
+        if (first == string::npos || second == string::npos)
+        {
+            continue;
+        }
+
+        // take the three pieces out
+        p1     = line.substr(0, first);
+        p2     = line.substr(first + 1, second - first - 1);
+        winner = line.substr(second + 1);
+
+        cout << left << setw(20) << p1
+             << left << setw(20) << p2
+             << left << setw(20) << winner << endl;
     }
+
+    cout << "=========================================================" << endl;
 
     inputFile.close();
 }
